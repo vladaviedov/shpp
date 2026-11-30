@@ -65,6 +65,10 @@ func processFile(inStream io.Reader, outStream io.Writer, filename string, worki
 	}
 	defer state.Emitter.destroy()
 
+	// Preset system variables
+	setVar(state, ".nl", "\n")
+	setVar(state, ".ht", "\t")
+
 	err := processFileIM(inStream, state)
 	if err != nil {
 		return err
