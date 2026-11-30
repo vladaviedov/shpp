@@ -33,6 +33,7 @@ const (
 	dRun
 	dManage
 	dInterp
+	dResolve
 )
 
 type DirectiveDescription struct {
@@ -60,6 +61,7 @@ var directiveDict = map[string]DirectiveDescription{
 	"run":     {Kind: dRun, RequiredArgs: 1, OptionalArgs: ddUnlimited},
 	"manage":  {Kind: dManage, RequiredArgs: 1, OptionalArgs: 0},
 	"interp":  {Kind: dInterp, RequiredArgs: 0, OptionalArgs: ddUnlimited},
+	"resolve":  {Kind: dResolve, RequiredArgs: 1, OptionalArgs: 0},
 }
 
 var inverseMap = map[DirectiveKind]string{
@@ -78,6 +80,7 @@ var inverseMap = map[DirectiveKind]string{
 	dRun:     "run",
 	dManage:  "manage",
 	dInterp:  "interp",
+	dResolve: "resolve",
 }
 
 var scriptModifierMap = map[string]AssetKind{
@@ -309,6 +312,9 @@ func evalInBody(directive *Directive, state *State) error {
 		return state.Emitter.writeIM("@" + strconv.Itoa(len(state.Assets)-1) + "@")
 	case dInterp:
 		return state.Emitter.writeIM(strings.Join(directive.Arguments, " "))
+	case dResolve:
+		path := convertPath(directive.Arguments[0], resolveFileDir(state))
+		return state.Emitter.writeIM(path)
 	default:
 		return fmt.Errorf("syntax error: '@%s' not allowed in body", inverseMap[directive.Kind])
 	}
