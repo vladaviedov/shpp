@@ -63,7 +63,7 @@ var directiveDict = map[string]DirectiveDescription{
 	"run":     {Kind: dRun, RequiredArgs: 1, OptionalArgs: ddUnlimited},
 	"manage":  {Kind: dManage, RequiredArgs: 1, OptionalArgs: 0},
 	"interp":  {Kind: dInterp, RequiredArgs: 0, OptionalArgs: ddUnlimited},
-	"resolve":  {Kind: dResolve, RequiredArgs: 1, OptionalArgs: 0},
+	"resolve": {Kind: dResolve, RequiredArgs: 1, OptionalArgs: 0},
 }
 
 var inverseMap = map[DirectiveKind]string{
@@ -297,6 +297,7 @@ func evalInBody(directive *Directive, state *State) error {
 		state.PathResolver = resolver
 	case dCapture:
 		state.CaptureVar = directive.Arguments[0]
+		state.CaptureTrace = fmt.Sprintf("%s:%d", state.FileName, state.LineNum)
 		if len(directive.Arguments) == 2 {
 			ttl, err := strconv.ParseUint(directive.Arguments[1], 10, 64)
 			if err != nil {

@@ -43,9 +43,10 @@ type State struct {
 	IsTemplate bool
 	Ignored    bool
 
-	CaptureTTL uint64
-	CaptureVar string
-	CaptureBak *Emitter
+	CaptureTTL   uint64
+	CaptureVar   string
+	CaptureBak   *Emitter
+	CaptureTrace string
 }
 
 func processFile(inStream io.Reader, outStream io.Writer, filename string, workingDir string) error {
@@ -88,7 +89,16 @@ func processFileIM(stream io.Reader, state *State) error {
 	}
 
 	// Process body
-	return processBody(lexer, state)
+	err = processBody(lexer, state)
+	if err != nil {
+		return err
+	}
+
+	// Captures should not be active
+	if state.CaptureTTL != 0 {
+		return fmt.Errorf("%s \n\t-> syntax error: end-of-file during capture (ttl = %d)", state.CaptureTrace, state.CaptureTTL)
+	}
+	return nil
 }
 
 func processPreamble(lexer *Lexer, state *State) error {
