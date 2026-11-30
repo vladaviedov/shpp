@@ -27,6 +27,7 @@ const (
 	dIgnore
 	dUrl
 	dTemplate
+	dCapture
 	dInclude
 	dDerive
 	dPandoc
@@ -55,6 +56,7 @@ var directiveDict = map[string]DirectiveDescription{
 	"url":      {Kind: dUrl, RequiredArgs: 1, OptionalArgs: 0},
 	"template": {Kind: dTemplate, RequiredArgs: 1, OptionalArgs: 0},
 	// Body
+	"capture": {Kind: dCapture, RequiredArgs: 1, OptionalArgs: 1},
 	"include": {Kind: dInclude, RequiredArgs: 1, OptionalArgs: 0},
 	"derive":  {Kind: dDerive, RequiredArgs: 1, OptionalArgs: ddUnlimited},
 	"pandoc":  {Kind: dPandoc, RequiredArgs: 1, OptionalArgs: 1},
@@ -74,6 +76,7 @@ var inverseMap = map[DirectiveKind]string{
 	dUrl:      "url",
 	dTemplate: "template",
 	// Body
+	dCapture: "capture",
 	dInclude: "include",
 	dDerive:  "derive",
 	dPandoc:  "pandoc",
@@ -107,10 +110,26 @@ func evaluateDirective(tokenList []Token, state *State, isPreamble bool) error {
 	}
 
 	if isPreamble {
-		return evalInPreamble(directive, state)
+		err = evalInPreamble(directive, state)
 	} else {
-		return evalInBody(directive, state)
+		err = evalInBody(directive, state)
 	}
+
+	// Capture management
+	if state.CaptureTTL > 0 {
+		state.CaptureTTL--
+
+		if state.CaptureTTL == 0 {
+			reader := state.Emitter.getIMReader()
+			data, _ := io.ReadAll(reader)
+			setVar(state, state.CaptureVar, string(data))
+
+			state.Emitter = state.CaptureBak
+			state.Emitter.writeIM("<!-- CAPTURED -->")
+		}
+	}
+
+	return err
 }
 
 func parseDirective(tokenList []Token, state *State) (*Directive, error) {
@@ -276,6 +295,21 @@ func evalInBody(directive *Directive, state *State) error {
 		}
 
 		state.PathResolver = resolver
+	case dCapture:
+		state.CaptureVar = directive.Arguments[0]
+		if len(directive.Arguments) == 2 {
+			ttl, err := strconv.ParseUint(directive.Arguments[1], 10, 64)
+			if err != nil {
+				return fmt.Errorf("syntax error: @capture TTL argument must be a number")
+			}
+
+			state.CaptureTTL = ttl + 1
+		} else {
+			state.CaptureTTL = 1 + 1
+		}
+
+		state.CaptureBak = state.Emitter
+		state.Emitter = newEmitter(nil)
 	case dInclude:
 		fallthrough
 	case dDerive:

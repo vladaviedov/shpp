@@ -42,6 +42,10 @@ type State struct {
 	UrlChanged bool
 	IsTemplate bool
 	Ignored    bool
+
+	CaptureTTL uint64
+	CaptureVar string
+	CaptureBak *Emitter
 }
 
 func processFile(inStream io.Reader, outStream io.Writer, filename string, workingDir string) error {
@@ -144,7 +148,9 @@ func processBody(lexer *Lexer, state *State) error {
 			}
 			tokenList = []Token{}
 		case tRaw:
-			state.Emitter.writeIM(token.Data)
+			if state.CaptureTTL == 0 {
+				state.Emitter.writeIM(token.Data)
+			}
 		case tEOF:
 			return nil
 		}
