@@ -123,6 +123,7 @@ func evaluateDirective(tokenList []Token, state *State, isPreamble bool) error {
 			reader := state.Emitter.getIMReader()
 			data, _ := io.ReadAll(reader)
 			setVar(state, state.CaptureVar, string(data))
+			state.Emitter.destroy()
 
 			state.Emitter = state.CaptureBak
 			state.Emitter.writeIM("<!-- CAPTURED -->")
