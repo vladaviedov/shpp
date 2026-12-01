@@ -138,7 +138,23 @@ digits to be valid.
 {10}
 ```
 
-Variable evaluation is only allowed in directives.
+Variable expansions can be used inline and easily concatenated. Suppose that
+`a` is "hello" and `b` is "world.
+
+```
+@interp {a}{b} // = helloworld
+```
+
+Variable evaluation is only allowed in directives. The `interp` directive can be
+used to evaluate variables without causing other side effects.
+
+Currently, variable assignment can be done using the `capture` directive,
+followed by another directive call, such as:
+
+```
+@capture myvar
+@interp valuetowrite
+```
 
 ## Special Characters
 

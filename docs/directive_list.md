@@ -115,6 +115,21 @@ if the argument passed in does not match this value.
 
 Preamble directives are only allowed in the body.
 
+### capture
+
+```
+@capture <variable> [ttl]
+```
+
+Redirects all directive output into the variable specified for the following
+`ttl` directive calls. By default, `ttl = 1`. Currently the only way to assign
+variables. Note that all raw HTML is discarded during a capture.
+
+Example:
+```
+@capture mypath 2
+```
+
 ### include
 
 ```
@@ -200,4 +215,20 @@ source file. Mainly used for variable substitution outside of other directives.
 Example:
 ```
 @interp {.pwd} {1} literal
+```
+
+### resolve
+
+```
+@resolve <filepath>
+```
+
+Resolves a path value understood by `shpp` into the absolute path so that it can
+be used by system commands. This can be used to expand the root directory macro
+and relative paths from processed files. (Useful when paired with the `capture`
+directive).
+
+Example:
+```
+@resolve $global.css
 ```
