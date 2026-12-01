@@ -59,10 +59,10 @@ var directiveDict = map[string]DirectiveDescription{
 	"pathfrom": {Kind: dPathfrom, RequiredArgs: 1, OptionalArgs: 0},
 	"define":   {Kind: dDefine, RequiredArgs: 2, OptionalArgs: 0},
 	// Control flow
-	"if":       {Kind: dIf, RequiredArgs: 2, OptionalArgs: 1},
-	"elseif":   {Kind: dElseif, RequiredArgs: 2, OptionalArgs: 1},
-	"else":     {Kind: dElse, RequiredArgs: 0, OptionalArgs: 0},
-	"endif":    {Kind: dEndif, RequiredArgs: 0, OptionalArgs: 0},
+	"if":     {Kind: dIf, RequiredArgs: 2, OptionalArgs: 1},
+	"elseif": {Kind: dElseif, RequiredArgs: 2, OptionalArgs: 1},
+	"else":   {Kind: dElse, RequiredArgs: 0, OptionalArgs: 0},
+	"endif":  {Kind: dEndif, RequiredArgs: 0, OptionalArgs: 0},
 	// Preamble
 	"style":    {Kind: dStyle, RequiredArgs: 1, OptionalArgs: 0},
 	"script":   {Kind: dScript, RequiredArgs: 1, OptionalArgs: 1},
@@ -87,10 +87,10 @@ var inverseMap = map[DirectiveKind]string{
 	dPathfrom: "pathfrom",
 	dDefine:   "define",
 	// Control flow
-	dIf:       "if",
-	dElseif:   "elseif",
-	dElse:     "else",
-	dEndif:    "endif",
+	dIf:     "if",
+	dElseif: "elseif",
+	dElse:   "else",
+	dEndif:  "endif",
 	// Preamble
 	dStyle:    "style",
 	dScript:   "script",
@@ -373,7 +373,7 @@ func evalInBody(directive *Directive, state *State) error {
 		value := directive.Arguments[1]
 
 		if key[0] == '.' {
-			return fmt.Errorf("syntax error: defining internal variable not allowed: '%s'", key)
+			return fmt.Errorf("syntax error: defining internal variables is not allowed: '%s'", key)
 		}
 
 		err := setVar(state, key, value)
@@ -381,7 +381,12 @@ func evalInBody(directive *Directive, state *State) error {
 			return err
 		}
 	case dCapture:
-		state.CaptureVar = directive.Arguments[0]
+		key := directive.Arguments[0]
+		if key[0] == '.' {
+			return fmt.Errorf("syntax error: defining internal variables is not allowed: '%s'", key)
+		}
+		state.CaptureVar = key
+
 		state.CaptureTrace = fmt.Sprintf("%s:%d", state.FileName, state.LineNum)
 		if len(directive.Arguments) == 2 {
 			ttl, err := strconv.ParseUint(directive.Arguments[1], 10, 64)
