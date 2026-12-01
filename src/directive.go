@@ -468,6 +468,7 @@ func evalControlFlow(directive *Directive, state *State) (bool, error) {
 			state.ConditionalStack = append(state.ConditionalStack, Conditional{
 				State:    csIgnore,
 				Executed: true,
+				Trace:    fmt.Sprintf("%s:%d", state.FileName, state.LineNum),
 			})
 			break
 		}
@@ -491,6 +492,7 @@ func evalControlFlow(directive *Directive, state *State) (bool, error) {
 		state.ConditionalStack = append(state.ConditionalStack, Conditional{
 			State:    csIf,
 			Executed: evalRes,
+			Trace:    fmt.Sprintf("%s:%d", state.FileName, state.LineNum),
 		})
 	case dElseif:
 		// Cannot enter else(if) from nowhere
