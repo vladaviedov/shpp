@@ -437,22 +437,28 @@ func evalControlFlow(directive *Directive, state *State) (bool, error) {
 	case dIf:
 		// Nested if in ignored block
 		if state.ConditionalDoNotEval {
-			state.ConditionalStack = append(state.ConditionalStack, csIgnore)
+			state.ConditionalStack = append(state.ConditionalStack, Conditional{
+				State: csIgnore,
+				Executed: true,
+			})
 			break
 		}
 
 		evalRes := directive.Arguments[0] == directive.Arguments[1]
 
 		state.ConditionalDoNotEval = !evalRes
-		state.ConditionalExecuted = evalRes
-		state.ConditionalStack = append(state.ConditionalStack, csIf)
+		state.ConditionalStack = append(state.ConditionalStack, Conditional{
+			State: csIf,
+			Executed: evalRes,
+		})
 	case dElseif:
 		// Cannot enter else(if) from nowhere
 		if len(state.ConditionalStack) == 0 {
 			return true, fmt.Errorf("syntax error: unexpected @elseif")
 		}
 
-		switch state.ConditionalStack[len(state.ConditionalStack)-1] {
+		frame := &state.ConditionalStack[len(state.ConditionalStack)-1]
+		switch frame.State {
 		case csIf: // OK
 		case csElse:
 			return true, fmt.Errorf("syntax error: unexpected @elseif")
@@ -461,7 +467,7 @@ func evalControlFlow(directive *Directive, state *State) (bool, error) {
 		}
 
 		// Already executed some block before - do not run
-		if state.ConditionalExecuted {
+		if frame.Executed {
 			state.ConditionalDoNotEval = true
 			break
 		}
@@ -469,7 +475,7 @@ func evalControlFlow(directive *Directive, state *State) (bool, error) {
 		evalRes := directive.Arguments[0] == directive.Arguments[1]
 
 		state.ConditionalDoNotEval = !evalRes
-		state.ConditionalExecuted = evalRes
+		frame.Executed = evalRes
 		// No need to append to stack
 	case dElse:
 		// Cannot enter else(if) from nowhere
@@ -477,7 +483,8 @@ func evalControlFlow(directive *Directive, state *State) (bool, error) {
 			return true, fmt.Errorf("syntax error: unexpected @else")
 		}
 
-		switch state.ConditionalStack[len(state.ConditionalStack)-1] {
+		frame := &state.ConditionalStack[len(state.ConditionalStack)-1]
+		switch frame.State {
 		case csIf: // OK
 		case csElse:
 			return true, fmt.Errorf("syntax error: unexpected @else")
@@ -486,13 +493,13 @@ func evalControlFlow(directive *Directive, state *State) (bool, error) {
 		}
 
 		// Already executed some block before - do not run
-		if state.ConditionalExecuted {
+		if frame.Executed {
 			state.ConditionalDoNotEval = true
 			break
 		}
 
 		state.ConditionalDoNotEval = false
-		state.ConditionalStack[len(state.ConditionalStack)-1] = csElse
+		frame.State = csElse
 	case dEndif:
 		// Need a conditional frame to kill
 		if len(state.ConditionalStack) == 0 {

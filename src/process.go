@@ -22,13 +22,18 @@ const (
 	frParent
 )
 
-type ConditinalState uint64
+type ConditionalState uint64
 
 const (
-	csIf ConditinalState = iota
+	csIf ConditionalState = iota
 	csElse
 	csIgnore
 )
+
+type Conditional struct {
+	State ConditionalState
+	Executed bool
+}
 
 type State struct {
 	PageURL  string
@@ -56,8 +61,7 @@ type State struct {
 	CaptureBak   *Emitter
 	CaptureTrace string
 
-	ConditionalStack     []ConditinalState
-	ConditionalExecuted  bool
+	ConditionalStack     []Conditional
 	ConditionalDoNotEval bool
 }
 
