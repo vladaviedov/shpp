@@ -11,6 +11,7 @@ package main
 import (
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"path"
 	"strconv"
@@ -31,6 +32,7 @@ const (
 	dInclude
 	dDerive
 	dPandoc
+	dFetch
 	dRun
 	dManage
 	dInterp
@@ -60,6 +62,7 @@ var directiveDict = map[string]DirectiveDescription{
 	"include": {Kind: dInclude, RequiredArgs: 1, OptionalArgs: 0},
 	"derive":  {Kind: dDerive, RequiredArgs: 1, OptionalArgs: ddUnlimited},
 	"pandoc":  {Kind: dPandoc, RequiredArgs: 1, OptionalArgs: 1},
+	"fetch":   {Kind: dFetch, RequiredArgs: 1, OptionalArgs: 0},
 	"run":     {Kind: dRun, RequiredArgs: 1, OptionalArgs: ddUnlimited},
 	"manage":  {Kind: dManage, RequiredArgs: 1, OptionalArgs: 0},
 	"interp":  {Kind: dInterp, RequiredArgs: 0, OptionalArgs: ddUnlimited},
@@ -80,6 +83,7 @@ var inverseMap = map[DirectiveKind]string{
 	dInclude: "include",
 	dDerive:  "derive",
 	dPandoc:  "pandoc",
+	dFetch:   "fetch",
 	dRun:     "run",
 	dManage:  "manage",
 	dInterp:  "interp",
@@ -323,6 +327,22 @@ func evalInBody(directive *Directive, state *State) error {
 		}
 
 		return includePandoc(directive.Arguments[0], format, state)
+	case dFetch:
+		resp, err := http.Get(directive.Arguments[0])
+		if err != nil {
+			return err
+		}
+
+		if resp.StatusCode != http.StatusOK {
+			return fmt.Errorf("http response: %s", resp.Status)
+		}
+
+		body, err := io.ReadAll(resp.Body)
+		if err != nil {
+			return err
+		}
+
+		return state.Emitter.writeIM(string(body))
 	case dRun:
 		if !opts.ShellEscape {
 			fmt.Fprintf(os.Stderr, "warning: @run ignored (shell escape is disabled)\n")
