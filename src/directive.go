@@ -23,6 +23,7 @@ type DirectiveKind uint64
 const (
 	dNop DirectiveKind = iota
 	dPathfrom
+	dDefine
 	dStyle
 	dScript
 	dIgnore
@@ -51,6 +52,7 @@ var directiveDict = map[string]DirectiveDescription{
 	// General
 	"nop":      {Kind: dNop, RequiredArgs: 0, OptionalArgs: ddUnlimited},
 	"pathfrom": {Kind: dPathfrom, RequiredArgs: 1, OptionalArgs: 0},
+	"define":   {Kind: dDefine, RequiredArgs: 2, OptionalArgs: 0},
 	// Preamble
 	"style":    {Kind: dStyle, RequiredArgs: 1, OptionalArgs: 0},
 	"script":   {Kind: dScript, RequiredArgs: 1, OptionalArgs: 1},
@@ -71,7 +73,9 @@ var directiveDict = map[string]DirectiveDescription{
 
 var inverseMap = map[DirectiveKind]string{
 	// General
-	dNop: "nop",
+	dNop:      "nop",
+	dPathfrom: "pathfrom",
+	dDefine:   "define",
 	// Preamble
 	dStyle:    "style",
 	dScript:   "script",
@@ -240,6 +244,18 @@ func evalInPreamble(directive *Directive, state *State) error {
 		}
 
 		state.PathResolver = resolver
+	case dDefine:
+		key := directive.Arguments[0]
+		value := directive.Arguments[1]
+
+		if key[0] == '.' {
+			return fmt.Errorf("syntax error: defining internal variable not allowed: '%s'", key)
+		}
+
+		err := setVar(state, key, value)
+		if err != nil {
+			return err
+		}
 	case dStyle:
 		asset := createAsset(aStylesheet, state.FileDir, directive.Arguments[0], state.FileName, state.LineNum, state.TraceLength)
 		state.Assets = append(state.Assets, asset)
@@ -300,6 +316,18 @@ func evalInBody(directive *Directive, state *State) error {
 		}
 
 		state.PathResolver = resolver
+	case dDefine:
+		key := directive.Arguments[0]
+		value := directive.Arguments[1]
+
+		if key[0] == '.' {
+			return fmt.Errorf("syntax error: defining internal variable not allowed: '%s'", key)
+		}
+
+		err := setVar(state, key, value)
+		if err != nil {
+			return err
+		}
 	case dCapture:
 		state.CaptureVar = directive.Arguments[0]
 		state.CaptureTrace = fmt.Sprintf("%s:%d", state.FileName, state.LineNum)
