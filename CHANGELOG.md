@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.10.0
+
+- New directives
+    - `@resolve`
+    - `@capture`
+- Directive error tracing
+- Asset error tracing
+- Add variable assignment (through `@capture`)
+- Add preset variables for special characters (`.nl`, `.ht`)
+
 ## 0.9.1
 
 - Fix shell escape not being enforced
