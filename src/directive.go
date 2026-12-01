@@ -11,8 +11,10 @@ package main
 import (
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -22,6 +24,11 @@ type DirectiveKind uint64
 const (
 	dNop DirectiveKind = iota
 	dPathfrom
+	dDefine
+	dIf
+	dElseif
+	dElse
+	dEndif
 	dStyle
 	dScript
 	dIgnore
@@ -31,6 +38,7 @@ const (
 	dInclude
 	dDerive
 	dPandoc
+	dFetch
 	dRun
 	dManage
 	dInterp
@@ -49,6 +57,11 @@ var directiveDict = map[string]DirectiveDescription{
 	// General
 	"nop":      {Kind: dNop, RequiredArgs: 0, OptionalArgs: ddUnlimited},
 	"pathfrom": {Kind: dPathfrom, RequiredArgs: 1, OptionalArgs: 0},
+	"define":   {Kind: dDefine, RequiredArgs: 2, OptionalArgs: 0},
+	"if":       {Kind: dIf, RequiredArgs: 2, OptionalArgs: 1},
+	"elseif":   {Kind: dElseif, RequiredArgs: 2, OptionalArgs: 1},
+	"else":     {Kind: dElse, RequiredArgs: 0, OptionalArgs: 0},
+	"endif":    {Kind: dEndif, RequiredArgs: 0, OptionalArgs: 0},
 	// Preamble
 	"style":    {Kind: dStyle, RequiredArgs: 1, OptionalArgs: 0},
 	"script":   {Kind: dScript, RequiredArgs: 1, OptionalArgs: 1},
@@ -60,6 +73,7 @@ var directiveDict = map[string]DirectiveDescription{
 	"include": {Kind: dInclude, RequiredArgs: 1, OptionalArgs: 0},
 	"derive":  {Kind: dDerive, RequiredArgs: 1, OptionalArgs: ddUnlimited},
 	"pandoc":  {Kind: dPandoc, RequiredArgs: 1, OptionalArgs: 1},
+	"fetch":   {Kind: dFetch, RequiredArgs: 1, OptionalArgs: 0},
 	"run":     {Kind: dRun, RequiredArgs: 1, OptionalArgs: ddUnlimited},
 	"manage":  {Kind: dManage, RequiredArgs: 1, OptionalArgs: 0},
 	"interp":  {Kind: dInterp, RequiredArgs: 0, OptionalArgs: ddUnlimited},
@@ -68,7 +82,13 @@ var directiveDict = map[string]DirectiveDescription{
 
 var inverseMap = map[DirectiveKind]string{
 	// General
-	dNop: "nop",
+	dNop:      "nop",
+	dPathfrom: "pathfrom",
+	dDefine:   "define",
+	dIf:       "if",
+	dElseif:   "elseif",
+	dElse:     "else",
+	dEndif:    "endif",
 	// Preamble
 	dStyle:    "style",
 	dScript:   "script",
@@ -80,6 +100,7 @@ var inverseMap = map[DirectiveKind]string{
 	dInclude: "include",
 	dDerive:  "derive",
 	dPandoc:  "pandoc",
+	dFetch:   "fetch",
 	dRun:     "run",
 	dManage:  "manage",
 	dInterp:  "interp",
@@ -98,6 +119,33 @@ var pathResolverMap = map[string]FilepathResolver{
 	"parent": frParent,
 }
 
+type CompareOperator uint64
+
+const (
+	coStrEqual CompareOperator = iota
+	coStrNotEqual
+	coEqual
+	coNotEqual
+	coLess
+	coLessOrEqual
+	coGreater
+	coGreaterOrEqual
+)
+
+var compareOpMap = map[string]CompareOperator{
+	"streq":  coStrEqual,
+	"strneq": coStrNotEqual,
+	"eq":     coEqual,
+	"neq":    coNotEqual,
+	"ls":     coLess,
+	"leq":    coLessOrEqual,
+	"gr":     coGreater,
+	"geq":    coGreaterOrEqual,
+}
+
+var stringOps = []CompareOperator{coStrEqual, coStrNotEqual}
+var numberOps = []CompareOperator{coEqual, coNotEqual, coLess, coLessOrEqual, coGreater, coGreaterOrEqual}
+
 type Directive struct {
 	Kind      DirectiveKind
 	Arguments []string
@@ -107,6 +155,15 @@ func evaluateDirective(tokenList []Token, state *State, isPreamble bool) error {
 	directive, err := parseDirective(tokenList, state)
 	if err != nil {
 		return err
+	}
+
+	// Control flow comes first
+	done, err := evalControlFlow(directive, state)
+	if done {
+		return err
+	}
+	if state.ConditionalDoNotEval {
+		return nil
 	}
 
 	if isPreamble {
@@ -236,6 +293,18 @@ func evalInPreamble(directive *Directive, state *State) error {
 		}
 
 		state.PathResolver = resolver
+	case dDefine:
+		key := directive.Arguments[0]
+		value := directive.Arguments[1]
+
+		if key[0] == '.' {
+			return fmt.Errorf("syntax error: defining internal variable not allowed: '%s'", key)
+		}
+
+		err := setVar(state, key, value)
+		if err != nil {
+			return err
+		}
 	case dStyle:
 		asset := createAsset(aStylesheet, state.FileDir, directive.Arguments[0], state.FileName, state.LineNum, state.TraceLength)
 		state.Assets = append(state.Assets, asset)
@@ -261,6 +330,7 @@ func evalInPreamble(directive *Directive, state *State) error {
 		}
 
 		state.PageURL = directive.Arguments[0]
+		setVar(state, ".url", state.PageURL)
 		state.UrlChanged = true
 	case dTemplate:
 		// Error on multiple template definitions
@@ -296,6 +366,18 @@ func evalInBody(directive *Directive, state *State) error {
 		}
 
 		state.PathResolver = resolver
+	case dDefine:
+		key := directive.Arguments[0]
+		value := directive.Arguments[1]
+
+		if key[0] == '.' {
+			return fmt.Errorf("syntax error: defining internal variable not allowed: '%s'", key)
+		}
+
+		err := setVar(state, key, value)
+		if err != nil {
+			return err
+		}
 	case dCapture:
 		state.CaptureVar = directive.Arguments[0]
 		state.CaptureTrace = fmt.Sprintf("%s:%d", state.FileName, state.LineNum)
@@ -323,6 +405,27 @@ func evalInBody(directive *Directive, state *State) error {
 		}
 
 		return includePandoc(directive.Arguments[0], format, state)
+	case dFetch:
+		if !opts.Network {
+			fmt.Fprintf(os.Stderr, "warning: @fetch ignored (network is disabled)\n")
+			break
+		}
+
+		resp, err := http.Get(directive.Arguments[0])
+		if err != nil {
+			return err
+		}
+
+		if resp.StatusCode != http.StatusOK {
+			return fmt.Errorf("http response: %s", resp.Status)
+		}
+
+		body, err := io.ReadAll(resp.Body)
+		if err != nil {
+			return err
+		}
+
+		return state.Emitter.writeIM(string(body))
 	case dRun:
 		if !opts.ShellEscape {
 			fmt.Fprintf(os.Stderr, "warning: @run ignored (shell escape is disabled)\n")
@@ -356,6 +459,116 @@ func evalInBody(directive *Directive, state *State) error {
 	}
 
 	return nil
+}
+
+func evalControlFlow(directive *Directive, state *State) (bool, error) {
+	switch directive.Kind {
+	case dIf:
+		// Nested if in ignored block
+		if state.ConditionalDoNotEval {
+			state.ConditionalStack = append(state.ConditionalStack, Conditional{
+				State:    csIgnore,
+				Executed: true,
+				Trace:    fmt.Sprintf("%s:%d", state.FileName, state.LineNum),
+			})
+			break
+		}
+
+		op := coStrEqual
+		if len(directive.Arguments) == 3 {
+			var valid bool
+
+			op, valid = compareOpMap[directive.Arguments[2]]
+			if !valid {
+				return true, fmt.Errorf("syntax error: unrecognized compare operation '%s'", directive.Arguments[2])
+			}
+		}
+
+		evalRes, err := evalCompareOp(directive.Arguments[0], directive.Arguments[1], op)
+		if err != nil {
+			return true, fmt.Errorf("comparison failed: %w", err)
+		}
+
+		state.ConditionalDoNotEval = !evalRes
+		state.ConditionalStack = append(state.ConditionalStack, Conditional{
+			State:    csIf,
+			Executed: evalRes,
+			Trace:    fmt.Sprintf("%s:%d", state.FileName, state.LineNum),
+		})
+	case dElseif:
+		// Cannot enter else(if) from nowhere
+		if len(state.ConditionalStack) == 0 {
+			return true, fmt.Errorf("syntax error: unexpected @elseif")
+		}
+
+		frame := &state.ConditionalStack[len(state.ConditionalStack)-1]
+		switch frame.State {
+		case csIf: // OK
+		case csElse:
+			return true, fmt.Errorf("syntax error: unexpected @elseif")
+		case csIgnore:
+			return true, nil
+		}
+
+		// Already executed some block before - do not run
+		if frame.Executed {
+			state.ConditionalDoNotEval = true
+			break
+		}
+
+		op := coStrEqual
+		if len(directive.Arguments) == 3 {
+			var valid bool
+
+			op, valid = compareOpMap[directive.Arguments[2]]
+			if !valid {
+				return true, fmt.Errorf("syntax error: unrecognized compare operation '%s'", directive.Arguments[2])
+			}
+		}
+
+		evalRes, err := evalCompareOp(directive.Arguments[0], directive.Arguments[1], op)
+		if err != nil {
+			return true, fmt.Errorf("comparison failed: %w", err)
+		}
+
+		state.ConditionalDoNotEval = !evalRes
+		frame.Executed = evalRes
+		// No need to append to stack
+	case dElse:
+		// Cannot enter else(if) from nowhere
+		if len(state.ConditionalStack) == 0 {
+			return true, fmt.Errorf("syntax error: unexpected @else")
+		}
+
+		frame := &state.ConditionalStack[len(state.ConditionalStack)-1]
+		switch frame.State {
+		case csIf: // OK
+		case csElse:
+			return true, fmt.Errorf("syntax error: unexpected @else")
+		case csIgnore:
+			return true, nil
+		}
+
+		// Already executed some block before - do not run
+		frame.State = csElse
+		state.ConditionalDoNotEval = frame.Executed
+	case dEndif:
+		// Need a conditional frame to kill
+		if len(state.ConditionalStack) == 0 {
+			return true, fmt.Errorf("syntax error: unexpected @endif")
+		}
+
+		state.ConditionalStack = state.ConditionalStack[:len(state.ConditionalStack)-1]
+
+		// Make sure to reset do-not-eval on the last frame exit
+		if len(state.ConditionalStack) == 0 {
+			state.ConditionalDoNotEval = false
+		}
+	default:
+		return false, nil
+	}
+
+	return true, nil
 }
 
 func includeCommon(filepath string, state *State, withArgs []string) error {
@@ -487,4 +700,42 @@ func resolveFileDir(state *State) string {
 	}
 
 	panic("invalil file resolver state")
+}
+
+func evalCompareOp(a string, b string, co CompareOperator) (bool, error) {
+	if slices.Contains(stringOps, co) {
+		switch co {
+		case coStrEqual:
+			return a == b, nil
+		case coStrNotEqual:
+			return a != b, nil
+		}
+	} else if slices.Contains(numberOps, co) {
+		an, err := strconv.ParseInt(a, 10, 64)
+		if err != nil {
+			return false, fmt.Errorf("comparison failed: cannot convert '%s' to a number", a)
+		}
+
+		bn, err := strconv.ParseInt(b, 10, 64)
+		if err != nil {
+			return false, fmt.Errorf("comparison failed: cannot convert '%s' to a number", b)
+		}
+
+		switch co {
+		case coEqual:
+			return an == bn, nil
+		case coNotEqual:
+			return an != bn, nil
+		case coLess:
+			return an < bn, nil
+		case coLessOrEqual:
+			return an <= bn, nil
+		case coGreater:
+			return an > bn, nil
+		case coGreaterOrEqual:
+			return an >= bn, nil
+		}
+	}
+
+	panic("operator not implemented")
 }

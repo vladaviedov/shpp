@@ -22,6 +22,20 @@ const (
 	frParent
 )
 
+type ConditionalState uint64
+
+const (
+	csIf ConditionalState = iota
+	csElse
+	csIgnore
+)
+
+type Conditional struct {
+	State    ConditionalState
+	Executed bool
+	Trace    string
+}
+
 type State struct {
 	PageURL  string
 	Assets   []Asset
@@ -47,6 +61,9 @@ type State struct {
 	CaptureVar   string
 	CaptureBak   *Emitter
 	CaptureTrace string
+
+	ConditionalStack     []Conditional
+	ConditionalDoNotEval bool
 }
 
 func processFile(inStream io.Reader, outStream io.Writer, filename string, workingDir string) error {
@@ -68,6 +85,7 @@ func processFile(inStream io.Reader, outStream io.Writer, filename string, worki
 	// Preset system variables
 	setVar(state, ".nl", "\n")
 	setVar(state, ".ht", "\t")
+	setVar(state, ".url", state.PageURL)
 
 	err := processFileIM(inStream, state)
 	if err != nil {
@@ -102,6 +120,26 @@ func processFileIM(stream io.Reader, state *State) error {
 	if state.CaptureTTL != 0 {
 		return fmt.Errorf("%s \n\t-> syntax error: end-of-file during capture (ttl = %d)", state.CaptureTrace, state.CaptureTTL)
 	}
+
+	// Flow control should not be active
+	if len(state.ConditionalStack) != 0 {
+		var trace strings.Builder
+
+		for idx, frame := range state.ConditionalStack {
+			if frame.State == csIgnore {
+				continue
+			}
+
+			if idx == 0 {
+				fmt.Fprintf(&trace, "%s", frame.Trace)
+			} else {
+				fmt.Fprintf(&trace, "\n\t-> %s", frame.Trace)
+			}
+		}
+
+		return fmt.Errorf("%s \n\t-> syntax error: end-of-file during flow control", trace.String())
+	}
+
 	return nil
 }
 
@@ -162,7 +200,7 @@ func processBody(lexer *Lexer, state *State) error {
 			}
 			tokenList = []Token{}
 		case tRaw:
-			if state.CaptureTTL == 0 {
+			if state.CaptureTTL == 0 && !state.ConditionalDoNotEval {
 				state.Emitter.writeIM(token.Data)
 			}
 		case tEOF:
