@@ -28,6 +28,7 @@ var opts struct {
 	// Integration
 	ShacInput      bool   `long:"shac" short:"c"`
 	ShellEscape    bool   `long:"shell-escape" short:"s"`
+	Network        bool   `long:"network" short:"n"`
 	PandocBinary   string `long:"pandoc-binary" default:"pandoc"`
 	PandocOptsFile string `long:"pandoc-opts"`
 
@@ -132,6 +133,7 @@ func usage(toFile *os.File) {
 	fmt.Fprintf(toFile, "== Integrations ==\n")
 	fmt.Fprintf(toFile, "%-25s - %s\n", "-c, --shac", "Generate 'shac' input file")
 	fmt.Fprintf(toFile, "%-25s - %s\n", "-s, --shell-escape", "Enable shell escape")
+	fmt.Fprintf(toFile, "%-25s - %s\n", "-n, --network", "Enable networking")
 	fmt.Fprintf(toFile, "%-25s - %s\n", "--pandoc-binary <file>", "Set pandoc binary path")
 	fmt.Fprintf(toFile, "%-25s - %s\n", "--pandoc-opts <file>", "Set pandoc options file")
 	fmt.Fprintf(toFile, "\n")

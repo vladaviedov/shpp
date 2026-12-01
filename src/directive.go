@@ -328,6 +328,11 @@ func evalInBody(directive *Directive, state *State) error {
 
 		return includePandoc(directive.Arguments[0], format, state)
 	case dFetch:
+		if !opts.Network {
+			fmt.Fprintf(os.Stderr, "warning: @fetch ignored (network is disabled)\n")
+			break
+		}
+
 		resp, err := http.Get(directive.Arguments[0])
 		if err != nil {
 			return err
