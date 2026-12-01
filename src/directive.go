@@ -472,7 +472,7 @@ func evalControlFlow(directive *Directive, state *State) (bool, error) {
 			break
 		}
 
-		op := coEqual
+		op := coStrEqual
 		if len(directive.Arguments) == 3 {
 			var valid bool
 
@@ -513,7 +513,7 @@ func evalControlFlow(directive *Directive, state *State) (bool, error) {
 			break
 		}
 
-		op := coEqual
+		op := coStrEqual
 		if len(directive.Arguments) == 3 {
 			var valid bool
 
