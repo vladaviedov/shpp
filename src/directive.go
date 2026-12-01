@@ -57,8 +57,8 @@ var directiveDict = map[string]DirectiveDescription{
 	"nop":      {Kind: dNop, RequiredArgs: 0, OptionalArgs: ddUnlimited},
 	"pathfrom": {Kind: dPathfrom, RequiredArgs: 1, OptionalArgs: 0},
 	"define":   {Kind: dDefine, RequiredArgs: 2, OptionalArgs: 0},
-	"if":       {Kind: dIf, RequiredArgs: 2, OptionalArgs: 0},
-	"elseif":   {Kind: dElseif, RequiredArgs: 2, OptionalArgs: 0},
+	"if":       {Kind: dIf, RequiredArgs: 2, OptionalArgs: 1},
+	"elseif":   {Kind: dElseif, RequiredArgs: 2, OptionalArgs: 1},
 	"else":     {Kind: dElse, RequiredArgs: 0, OptionalArgs: 0},
 	"endif":    {Kind: dEndif, RequiredArgs: 0, OptionalArgs: 0},
 	// Preamble
@@ -116,6 +116,26 @@ var pathResolverMap = map[string]FilepathResolver{
 	"normal": frNormal,
 	"root":   frRoot,
 	"parent": frParent,
+}
+
+type CompareOperator uint64
+
+const (
+	coEqual CompareOperator = iota
+	coNotEqual
+	coLess
+	coLessOrEqual
+	coGreater
+	coGreaterOrEqual
+)
+
+var compareOpMap = map[string]CompareOperator{
+	"eq":  coEqual,
+	"neq": coNotEqual,
+	"ls":  coLess,
+	"leq": coLessOrEqual,
+	"gr":  coGreater,
+	"geq": coGreaterOrEqual,
 }
 
 type Directive struct {
@@ -438,17 +458,27 @@ func evalControlFlow(directive *Directive, state *State) (bool, error) {
 		// Nested if in ignored block
 		if state.ConditionalDoNotEval {
 			state.ConditionalStack = append(state.ConditionalStack, Conditional{
-				State: csIgnore,
+				State:    csIgnore,
 				Executed: true,
 			})
 			break
 		}
 
-		evalRes := directive.Arguments[0] == directive.Arguments[1]
+		op := coEqual
+		if len(directive.Arguments) == 3 {
+			var valid bool
+
+			op, valid = compareOpMap[directive.Arguments[2]]
+			if !valid {
+				return true, fmt.Errorf("syntax error: unrecognized compare operation '%s'", directive.Arguments[2])
+			}
+		}
+
+		evalRes := evalCompareOp(directive.Arguments[0], directive.Arguments[1], op)
 
 		state.ConditionalDoNotEval = !evalRes
 		state.ConditionalStack = append(state.ConditionalStack, Conditional{
-			State: csIf,
+			State:    csIf,
 			Executed: evalRes,
 		})
 	case dElseif:
@@ -472,7 +502,17 @@ func evalControlFlow(directive *Directive, state *State) (bool, error) {
 			break
 		}
 
-		evalRes := directive.Arguments[0] == directive.Arguments[1]
+		op := coEqual
+		if len(directive.Arguments) == 3 {
+			var valid bool
+
+			op, valid = compareOpMap[directive.Arguments[2]]
+			if !valid {
+				return true, fmt.Errorf("syntax error: unrecognized compare operation '%s'", directive.Arguments[2])
+			}
+		}
+
+		evalRes := evalCompareOp(directive.Arguments[0], directive.Arguments[1], op)
 
 		state.ConditionalDoNotEval = !evalRes
 		frame.Executed = evalRes
@@ -487,7 +527,7 @@ func evalControlFlow(directive *Directive, state *State) (bool, error) {
 		switch frame.State {
 		case csIf: // OK
 		case csElse:
-			return true, fmt.Errorf("syntax error: unexpected @else")
+			return true, fmt.Errorf("syntax error: unexpected @elseif")
 		case csIgnore:
 			return true, nil
 		}
@@ -648,4 +688,23 @@ func resolveFileDir(state *State) string {
 	}
 
 	panic("invalil file resolver state")
+}
+
+func evalCompareOp(a string, b string, co CompareOperator) bool {
+	switch co {
+	case coEqual:
+		return a == b
+	case coNotEqual:
+		return a != b
+	case coLess:
+		return a < b
+	case coLessOrEqual:
+		return a <= b
+	case coGreater:
+		return a > b
+	case coGreaterOrEqual:
+		return a >= b
+	default:
+		return false
+	}
 }

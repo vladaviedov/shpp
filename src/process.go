@@ -31,7 +31,7 @@ const (
 )
 
 type Conditional struct {
-	State ConditionalState
+	State    ConditionalState
 	Executed bool
 }
 
