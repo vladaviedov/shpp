@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.1
+
+- Fixed child assets being lost during `@pandoc`
+
 ## 0.10.0
 
 - New directives

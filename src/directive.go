@@ -1,7 +1,7 @@
 /**
  * @file directive.go
  * @author Vladyslav Aviedov <vladaviedov at protonmail dot com>
- * @version 0.10.0
+ * @version 0.10.1
  * @date 2026
  * @license GPLv3.0
  * @brief Directive evaluation.
@@ -520,6 +520,8 @@ func includePandoc(filepath string, modifier string, state *State) error {
 			childState.Assets[idx] = updateAssetTrace(asset, state.FileName, state.LineNum)
 		}
 	}
+
+	state.Assets = childState.Assets
 	return nil
 }
 
