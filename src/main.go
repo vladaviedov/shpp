@@ -37,7 +37,7 @@ var opts struct {
 }
 
 // Populated by build system
-var Version string = "0.9.1"
+var Version string = "0.11.0"
 
 func main() {
 	parser := flags.NewParser(&opts, flags.Default^flags.HelpFlag^flags.PrintErrors)
