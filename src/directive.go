@@ -330,6 +330,7 @@ func evalInPreamble(directive *Directive, state *State) error {
 		}
 
 		state.PageURL = directive.Arguments[0]
+		setVar(state, ".url", state.PageURL)
 		state.UrlChanged = true
 	case dTemplate:
 		// Error on multiple template definitions

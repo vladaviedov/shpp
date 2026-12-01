@@ -85,6 +85,7 @@ func processFile(inStream io.Reader, outStream io.Writer, filename string, worki
 	// Preset system variables
 	setVar(state, ".nl", "\n")
 	setVar(state, ".ht", "\t")
+	setVar(state, ".url", state.PageURL)
 
 	err := processFileIM(inStream, state)
 	if err != nil {
