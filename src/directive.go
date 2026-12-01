@@ -24,6 +24,10 @@ const (
 	dNop DirectiveKind = iota
 	dPathfrom
 	dDefine
+	dIf
+	dElseif
+	dElse
+	dEndif
 	dStyle
 	dScript
 	dIgnore
@@ -53,6 +57,10 @@ var directiveDict = map[string]DirectiveDescription{
 	"nop":      {Kind: dNop, RequiredArgs: 0, OptionalArgs: ddUnlimited},
 	"pathfrom": {Kind: dPathfrom, RequiredArgs: 1, OptionalArgs: 0},
 	"define":   {Kind: dDefine, RequiredArgs: 2, OptionalArgs: 0},
+	"if":       {Kind: dIf, RequiredArgs: 2, OptionalArgs: 0},
+	"elseif":   {Kind: dElseif, RequiredArgs: 2, OptionalArgs: 0},
+	"else":     {Kind: dElse, RequiredArgs: 0, OptionalArgs: 0},
+	"endif":    {Kind: dEndif, RequiredArgs: 0, OptionalArgs: 0},
 	// Preamble
 	"style":    {Kind: dStyle, RequiredArgs: 1, OptionalArgs: 0},
 	"script":   {Kind: dScript, RequiredArgs: 1, OptionalArgs: 1},
@@ -76,6 +84,10 @@ var inverseMap = map[DirectiveKind]string{
 	dNop:      "nop",
 	dPathfrom: "pathfrom",
 	dDefine:   "define",
+	dIf:       "if",
+	dElseif:   "elseif",
+	dElse:     "else",
+	dEndif:    "endif",
 	// Preamble
 	dStyle:    "style",
 	dScript:   "script",
@@ -115,6 +127,15 @@ func evaluateDirective(tokenList []Token, state *State, isPreamble bool) error {
 	directive, err := parseDirective(tokenList, state)
 	if err != nil {
 		return err
+	}
+
+	done, err := evalControlFlow(directive, state)
+	if done {
+		return err
+	}
+
+	if state.ConditionalDoNotEval {
+		return nil
 	}
 
 	if isPreamble {
@@ -409,6 +430,81 @@ func evalInBody(directive *Directive, state *State) error {
 	}
 
 	return nil
+}
+
+func evalControlFlow(directive *Directive, state *State) (bool, error) {
+	switch directive.Kind {
+	case dIf:
+		// Nested if in ignored block
+		if state.ConditionalDoNotEval {
+			state.ConditionalStack = append(state.ConditionalStack, csIgnore)
+			break
+		}
+
+		evalRes := directive.Arguments[0] == directive.Arguments[1]
+
+		state.ConditionalDoNotEval = !evalRes
+		state.ConditionalExecuted = evalRes
+		state.ConditionalStack = append(state.ConditionalStack, csIf)
+	case dElseif:
+		// Cannot enter else(if) from nowhere
+		if len(state.ConditionalStack) == 0 {
+			return true, fmt.Errorf("syntax error: unexpected @elseif")
+		}
+
+		switch state.ConditionalStack[len(state.ConditionalStack)-1] {
+		case csIf: // OK
+		case csElse:
+			return true, fmt.Errorf("syntax error: unexpected @elseif")
+		case csIgnore:
+			return true, nil
+		}
+
+		// Already executed some block before - do not run
+		if state.ConditionalExecuted {
+			state.ConditionalDoNotEval = true
+			break
+		}
+
+		evalRes := directive.Arguments[0] == directive.Arguments[1]
+
+		state.ConditionalDoNotEval = !evalRes
+		state.ConditionalExecuted = evalRes
+		// No need to append to stack
+	case dElse:
+		// Cannot enter else(if) from nowhere
+		if len(state.ConditionalStack) == 0 {
+			return true, fmt.Errorf("syntax error: unexpected @else")
+		}
+
+		switch state.ConditionalStack[len(state.ConditionalStack)-1] {
+		case csIf: // OK
+		case csElse:
+			return true, fmt.Errorf("syntax error: unexpected @else")
+		case csIgnore:
+			return true, nil
+		}
+
+		// Already executed some block before - do not run
+		if state.ConditionalExecuted {
+			state.ConditionalDoNotEval = true
+			break
+		}
+
+		state.ConditionalDoNotEval = false
+		state.ConditionalStack[len(state.ConditionalStack)-1] = csElse
+	case dEndif:
+		// Need a conditional frame to kill
+		if len(state.ConditionalStack) == 0 {
+			return true, fmt.Errorf("syntax error: unexpected @endif")
+		}
+
+		state.ConditionalStack = state.ConditionalStack[:len(state.ConditionalStack)-1]
+	default:
+		return false, nil
+	}
+
+	return true, nil
 }
 
 func includeCommon(filepath string, state *State, withArgs []string) error {

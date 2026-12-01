@@ -22,6 +22,14 @@ const (
 	frParent
 )
 
+type ConditinalState uint64
+
+const (
+	csIf ConditinalState = iota
+	csElse
+	csIgnore
+)
+
 type State struct {
 	PageURL  string
 	Assets   []Asset
@@ -47,6 +55,10 @@ type State struct {
 	CaptureVar   string
 	CaptureBak   *Emitter
 	CaptureTrace string
+
+	ConditionalStack     []ConditinalState
+	ConditionalExecuted  bool
+	ConditionalDoNotEval bool
 }
 
 func processFile(inStream io.Reader, outStream io.Writer, filename string, workingDir string) error {
@@ -162,7 +174,7 @@ func processBody(lexer *Lexer, state *State) error {
 			}
 			tokenList = []Token{}
 		case tRaw:
-			if state.CaptureTTL == 0 {
+			if state.CaptureTTL == 0 && !state.ConditionalDoNotEval {
 				state.Emitter.writeIM(token.Data)
 			}
 		case tEOF:
