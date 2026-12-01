@@ -467,6 +467,8 @@ func includePandoc(filepath string, modifier string, state *State) error {
 			childState.Assets[idx] = updateAssetTrace(asset, state.FileName, state.LineNum)
 		}
 	}
+
+	state.Assets = childState.Assets
 	return nil
 }
 
