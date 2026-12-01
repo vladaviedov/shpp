@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -121,7 +122,9 @@ var pathResolverMap = map[string]FilepathResolver{
 type CompareOperator uint64
 
 const (
-	coEqual CompareOperator = iota
+	coStrEqual CompareOperator = iota
+	coStrNotEqual
+	coEqual
 	coNotEqual
 	coLess
 	coLessOrEqual
@@ -130,13 +133,18 @@ const (
 )
 
 var compareOpMap = map[string]CompareOperator{
-	"eq":  coEqual,
-	"neq": coNotEqual,
-	"ls":  coLess,
-	"leq": coLessOrEqual,
-	"gr":  coGreater,
-	"geq": coGreaterOrEqual,
+	"streq":  coStrEqual,
+	"strneq": coStrNotEqual,
+	"eq":     coEqual,
+	"neq":    coNotEqual,
+	"ls":     coLess,
+	"leq":    coLessOrEqual,
+	"gr":     coGreater,
+	"geq":    coGreaterOrEqual,
 }
+
+var stringOps = []CompareOperator{coStrEqual, coStrNotEqual}
+var numberOps = []CompareOperator{coEqual, coNotEqual, coLess, coLessOrEqual, coGreater, coGreaterOrEqual}
 
 type Directive struct {
 	Kind      DirectiveKind
@@ -149,11 +157,11 @@ func evaluateDirective(tokenList []Token, state *State, isPreamble bool) error {
 		return err
 	}
 
+	// Control flow comes first
 	done, err := evalControlFlow(directive, state)
 	if done {
 		return err
 	}
-
 	if state.ConditionalDoNotEval {
 		return nil
 	}
@@ -474,7 +482,10 @@ func evalControlFlow(directive *Directive, state *State) (bool, error) {
 			}
 		}
 
-		evalRes := evalCompareOp(directive.Arguments[0], directive.Arguments[1], op)
+		evalRes, err := evalCompareOp(directive.Arguments[0], directive.Arguments[1], op)
+		if err != nil {
+			return true, fmt.Errorf("comparison failed: %w", err)
+		}
 
 		state.ConditionalDoNotEval = !evalRes
 		state.ConditionalStack = append(state.ConditionalStack, Conditional{
@@ -512,7 +523,10 @@ func evalControlFlow(directive *Directive, state *State) (bool, error) {
 			}
 		}
 
-		evalRes := evalCompareOp(directive.Arguments[0], directive.Arguments[1], op)
+		evalRes, err := evalCompareOp(directive.Arguments[0], directive.Arguments[1], op)
+		if err != nil {
+			return true, fmt.Errorf("comparison failed: %w", err)
+		}
 
 		state.ConditionalDoNotEval = !evalRes
 		frame.Executed = evalRes
@@ -690,21 +704,40 @@ func resolveFileDir(state *State) string {
 	panic("invalil file resolver state")
 }
 
-func evalCompareOp(a string, b string, co CompareOperator) bool {
-	switch co {
-	case coEqual:
-		return a == b
-	case coNotEqual:
-		return a != b
-	case coLess:
-		return a < b
-	case coLessOrEqual:
-		return a <= b
-	case coGreater:
-		return a > b
-	case coGreaterOrEqual:
-		return a >= b
-	default:
-		return false
+func evalCompareOp(a string, b string, co CompareOperator) (bool, error) {
+	if slices.Contains(stringOps, co) {
+		switch co {
+		case coStrEqual:
+			return a == b, nil
+		case coStrNotEqual:
+			return a != b, nil
+		}
+	} else if slices.Contains(numberOps, co) {
+		an, err := strconv.ParseInt(a, 10, 64)
+		if err != nil {
+			return false, fmt.Errorf("comparison failed: cannot convert '%s' to a number", a)
+		}
+
+		bn, err := strconv.ParseInt(b, 10, 64)
+		if err != nil {
+			return false, fmt.Errorf("comparison failed: cannot convert '%s' to a number", b)
+		}
+
+		switch co {
+		case coEqual:
+			return an == bn, nil
+		case coNotEqual:
+			return an != bn, nil
+		case coLess:
+			return an < bn, nil
+		case coLessOrEqual:
+			return an <= bn, nil
+		case coGreater:
+			return an > bn, nil
+		case coGreaterOrEqual:
+			return an >= bn, nil
+		}
 	}
+
+	panic("operator not implemented")
 }
