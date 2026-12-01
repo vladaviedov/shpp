@@ -1,7 +1,7 @@
 /**
  * @file main.go
  * @author Vladyslav Aviedov <vladaviedov at protonmail dot com>
- * @version 0.10.1
+ * @version 0.11.0
  * @date 2026
  * @license GPLv3.0
  */
