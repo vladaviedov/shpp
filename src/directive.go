@@ -507,6 +507,11 @@ func evalControlFlow(directive *Directive, state *State) (bool, error) {
 		}
 
 		state.ConditionalStack = state.ConditionalStack[:len(state.ConditionalStack)-1]
+
+		// Make sure to reset do-not-eval on the last frame exit
+		if len(state.ConditionalStack) == 0 {
+			state.ConditionalDoNotEval = false
+		}
 	default:
 		return false, nil
 	}
