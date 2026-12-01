@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.11.0
+
+- New directives
+    - `@define`
+    - `@fetch`
+    - `@if`
+    - `@elseif`
+    - `@else`
+    - `@endif`
+- Add conditional control flow
+- Add url internal varialbe (`.url`)
+- Expand variable assignment (with `@define`)
+- Add network inclusion (via `@fetch`, no recursive parsing)
+
 ## 0.10.1
 
 - Fixed child assets being lost during `@pandoc`

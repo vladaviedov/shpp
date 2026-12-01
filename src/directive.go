@@ -58,6 +58,7 @@ var directiveDict = map[string]DirectiveDescription{
 	"nop":      {Kind: dNop, RequiredArgs: 0, OptionalArgs: ddUnlimited},
 	"pathfrom": {Kind: dPathfrom, RequiredArgs: 1, OptionalArgs: 0},
 	"define":   {Kind: dDefine, RequiredArgs: 2, OptionalArgs: 0},
+	// Control flow
 	"if":       {Kind: dIf, RequiredArgs: 2, OptionalArgs: 1},
 	"elseif":   {Kind: dElseif, RequiredArgs: 2, OptionalArgs: 1},
 	"else":     {Kind: dElse, RequiredArgs: 0, OptionalArgs: 0},
@@ -85,6 +86,7 @@ var inverseMap = map[DirectiveKind]string{
 	dNop:      "nop",
 	dPathfrom: "pathfrom",
 	dDefine:   "define",
+	// Control flow
 	dIf:       "if",
 	dElseif:   "elseif",
 	dElse:     "else",

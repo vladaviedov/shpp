@@ -38,6 +38,97 @@ Example:
 @pathfrom parent
 ```
 
+### define
+
+```
+@define <key> <value>
+```
+
+Sets the value of a variable. Internal variables (starting with a period) may
+not be assigned.
+
+Example:
+```
+@define myvar myvalue
+```
+
+## Control Flow Directives
+
+Control flow directives can be used in both the preamble and the body. They
+produce no visible output, but affect the rest of the program.
+
+### if
+
+```
+@if <first> <second> [operator]
+```
+
+Creates a conditional frame. If the comparison result of the first and second
+according to the operator specified is true, continutes running the code until
+another control flow statement. The default operator is `streq`; see full list
+below.
+
+Example:
+```
+@if {myvar} 16 neq
+```
+
+### elseif
+
+```
+@elseif <first> <second> [operator]
+```
+
+Continues a conditional frame. If the comparison result of the first and second
+according to the operator specified is true, continutes running the code until
+another control flow statment. The block will only execute if none of the
+previous `@if` or `@elseif` blocks already executed. The default operator is
+`streq`; see full list below. 
+
+Example:
+```
+@elseif {myvar} 16 ls
+```
+
+### else
+
+```
+@else
+```
+
+Continues a conditional frame. The block will execute if none of the previous
+`@if` or `@elseif` blocks already executed.
+
+Example:
+```
+@else
+```
+
+### endif
+
+```
+@endif
+```
+
+Completes a conditional frame. Code execution returns to normal. All conditional
+frames must be closed before the file exits.
+
+Example:
+```
+@endif
+```
+
+### Operators
+
+- `streq`: Strings equal
+- `strneq`: Strings not equal
+- `eq`: Equal
+- `neq`: Not equal
+- `ls`: Less than
+- `leq`: Less than or equal
+- `gr`: Greater than
+- `geq`: Greater than or equal
+
 ## Preamble Directives
 
 Preamble directives are only allowed in the preamble.
@@ -170,6 +261,21 @@ Used to include files which need to be processed with pandoc first. The
 Example:
 ```
 @pandoc article.md markdown
+```
+
+### fetch
+
+*Network flag is required to use this directive*
+
+```
+@fetch <url>
+```
+
+Inserts the content received from a web server specified by the url.
+
+Example:
+```
+@fetch www.example.com/path/to/object/info.txt
 ```
 
 ### run
